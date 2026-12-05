@@ -1,10 +1,11 @@
 .kz-manager {
 	--kz-surface: #ffffff;
+	--kz-bg: #f8fafc;
 	--kz-border: #e2e8f0;
 	--kz-text: #0f172a;
 	--kz-muted: #64748b;
-	--kz-primary: #0284c7;
-	--kz-primary-hover: #0369a1;
+	--kz-primary: #0f766e;
+	--kz-primary-hover: #115e59;
 	--kz-emerald: #059669;
 	--kz-emerald-hover: #047857;
 	--kz-amber-bg: #fef3c7;
@@ -17,10 +18,12 @@
 	--kz-blue-text: #075985;
 	--kz-purple-bg: #ede9fe;
 	--kz-purple-text: #5b21b6;
+	font-family: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
+	background: var(--kz-bg);
 	color: var(--kz-text);
 	font-size: 14px;
 	line-height: 1.5;
-	padding-bottom: 36px;
+	padding: 8px 8px 36px;
 }
 
 .kz-manager * {
