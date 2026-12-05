@@ -89,6 +89,8 @@ class KisiZenodoHandler extends Handler
         if (!in_array($filter, ['all', 'no_doi', 'production', 'published', 'error'], true)) {
             $filter = 'all';
         }
+        $searchQuery = trim((string) ($request->getUserVar('q') ?? ''));
+        $searchNeedle = mb_strtolower($searchQuery, 'UTF-8');
 
         $subIds = !$isLicensed ? [] : DB::table('submissions')
             ->where('context_id', $contextId)
@@ -171,6 +173,31 @@ class KisiZenodoHandler extends Handler
 
             $hasNoDoi = ($currentDoi === '' && $reservedDoi === '');
 
+            $title = trim(strip_tags((string) $publication->getLocalizedFullTitle())) ?: ('Submission #' . $subId);
+            $authorsStr = method_exists($publication, 'getShortAuthorString')
+                ? (string) $publication->getShortAuthorString()
+                : '';
+            $recordId = $dep ? trim((string) ($dep->zenodo_record_id ?? '')) : '';
+
+            if ($searchNeedle !== '') {
+                $haystack = mb_strtolower(
+                    implode(' ', [
+                        (string) $subId,
+                        '#' . $subId,
+                        $title,
+                        $authorsStr,
+                        $currentDoi,
+                        $reservedDoi,
+                        $recordId,
+                    ]),
+                    'UTF-8'
+                );
+                $needleNoHash = ltrim($searchNeedle, '#');
+                if (!str_contains($haystack, $searchNeedle) && ($needleNoHash === '' || !str_contains($haystack, $needleNoHash))) {
+                    continue;
+                }
+            }
+
             $counts['all']++;
             if ($hasNoDoi) {
                 $counts['no_doi']++;
@@ -197,11 +224,6 @@ class KisiZenodoHandler extends Handler
                 continue;
             }
 
-            $title = trim(strip_tags((string) $publication->getLocalizedFullTitle())) ?: ('Submission #' . $subId);
-            $authorsStr = method_exists($publication, 'getShortAuthorString')
-                ? (string) $publication->getShortAuthorString()
-                : '';
-
             $ojsDoiStatusLabel = match ($ojsDoiStatus) {
                 Doi::STATUS_REGISTERED => 'Registered (Terdaftar)',
                 Doi::STATUS_UNREGISTERED => 'Unregistered (Draft)',
@@ -217,7 +239,6 @@ class KisiZenodoHandler extends Handler
             $docxLabel = $docxFile ? (trim((string) $docxFile->getLocalizedData('name')) ?: basename((string) $docxFile->getData('path'))) : '';
             $pdfLabel = $pdfFile ? (trim((string) $pdfFile->getLocalizedData('name')) ?: basename((string) $pdfFile->getData('path'))) : '';
 
-            $recordId = $dep ? trim((string) ($dep->zenodo_record_id ?? '')) : '';
             $zenodoUrl = '';
             if ($recordId !== '') {
                 $zenodoUrl = $client->getRecordHtmlUrl($recordId, $depStatus !== 'published');
@@ -281,6 +302,7 @@ class KisiZenodoHandler extends Handler
             'replaceDocxOnPublish' => $settings['replaceDocxOnPublish'],
             'flash' => $this->pullFlash($request),
             'activeFilter' => $filter,
+            'searchQuery' => $searchQuery,
             'counts' => $counts,
             'items' => $items,
             'urls' => [

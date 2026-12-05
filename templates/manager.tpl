@@ -121,28 +121,55 @@
 			</form>
 		</section>
 
-		<div class="kz-tabs">
-			<a class="kz-tab {if $activeFilter === 'all'}active{/if}" href="{$urls.index|escape}?filter=all">
-				Semua ({$counts.all|escape})
-			</a>
-			<a class="kz-tab {if $activeFilter === 'no_doi'}active{/if}" href="{$urls.index|escape}?filter=no_doi">
-				Belum Ada DOI ({$counts.no_doi|escape})
-			</a>
-			<a class="kz-tab {if $activeFilter === 'production'}active{/if}" href="{$urls.index|escape}?filter=production">
-				Tahap Production ({$counts.production|escape})
-			</a>
-			<a class="kz-tab {if $activeFilter === 'published'}active{/if}" href="{$urls.index|escape}?filter=published">
-				Published ({$counts.published|escape})
-			</a>
-			<a class="kz-tab {if $activeFilter === 'error'}active{/if}" href="{$urls.index|escape}?filter=error">
-				Perlu Perhatian / Error ({$counts.error|escape})
-			</a>
+		{capture assign="qParam"}{if $searchQuery}&amp;q={$searchQuery|escape:'url'}{/if}{/capture}
+		<div class="kz-toolbar-row">
+			<div class="kz-tabs">
+				<a class="kz-tab {if $activeFilter === 'all'}active{/if}" href="{$urls.index|escape}?filter=all{$qParam}">
+					Semua ({$counts.all|escape})
+				</a>
+				<a class="kz-tab {if $activeFilter === 'no_doi'}active{/if}" href="{$urls.index|escape}?filter=no_doi{$qParam}">
+					Belum Ada DOI ({$counts.no_doi|escape})
+				</a>
+				<a class="kz-tab {if $activeFilter === 'production'}active{/if}" href="{$urls.index|escape}?filter=production{$qParam}">
+					Tahap Production ({$counts.production|escape})
+				</a>
+				<a class="kz-tab {if $activeFilter === 'published'}active{/if}" href="{$urls.index|escape}?filter=published{$qParam}">
+					Published ({$counts.published|escape})
+				</a>
+				<a class="kz-tab {if $activeFilter === 'error'}active{/if}" href="{$urls.index|escape}?filter=error{$qParam}">
+					Perlu Perhatian / Error ({$counts.error|escape})
+				</a>
+			</div>
+
+			<form class="kz-search-form" method="get" action="{$urls.index|escape}">
+				<input type="hidden" name="filter" value="{$activeFilter|escape}" />
+				<div class="kz-search-input-wrap">
+					<input
+						type="search"
+						id="kz-search-input"
+						name="q"
+						class="kz-search-input"
+						value="{$searchQuery|escape}"
+						placeholder="Cari judul, penulis, #ID, atau DOI..."
+						aria-label="Cari artikel di Zenodo DOI Manager"
+					/>
+				</div>
+				<button type="submit" class="kz-btn kz-btn-blue kz-search-btn">&#128269; Cari</button>
+				{if $searchQuery}
+					<a class="kz-btn kz-btn-outline" href="{$urls.index|escape}?filter={$activeFilter|escape}">Reset</a>
+				{/if}
+				<span id="kz-live-count" class="kz-search-count"></span>
+			</form>
 		</div>
 
 		<div class="kz-card">
 			{if empty($items)}
 				<div class="kz-empty">
-					Belum ada naskah pada kategori ini di tahap Production, Scheduled, maupun Published.
+					{if $searchQuery}
+						Tidak ditemukan artikel yang cocok dengan kata kunci "<strong>{$searchQuery|escape}</strong>".
+					{else}
+						Belum ada naskah pada kategori ini di tahap Production, Scheduled, maupun Published.
+					{/if}
 				</div>
 			{else}
 				<div class="kz-table-wrap">
@@ -156,9 +183,9 @@
 								<th style="width:200px;">Aksi 1-Klik</th>
 							</tr>
 						</thead>
-						<tbody>
+						<tbody id="kz-manager-tbody">
 							{foreach from=$items item=item}
-								<tr>
+								<tr data-kz-search="{$item.id|escape} #{$item.id|escape} {$item.title|escape} {$item.authors|escape} {$item.ojsDoi|escape} {$item.reservedDoi|escape} {$item.recordId|escape}">
 									<td><strong>#{$item.id|escape}</strong></td>
 									<td>
 										<div class="kz-art-title">
@@ -283,6 +310,9 @@
 									</td>
 								</tr>
 							{/foreach}
+							<tr id="kz-live-empty-row" style="display:none;">
+								<td colspan="5" class="kz-empty">Tidak ada artikel yang cocok dengan kata kunci pencarian.</td>
+							</tr>
 						</tbody>
 					</table>
 				</div>
@@ -290,4 +320,36 @@
 		</div>
 		{/if}
 	</div>
+
+	<script>
+		(function () {ldelim}
+			var inp = document.getElementById('kz-search-input');
+			var tbody = document.getElementById('kz-manager-tbody');
+			var countEl = document.getElementById('kz-live-count');
+			var emptyRow = document.getElementById('kz-live-empty-row');
+			if (!inp || !tbody) return;
+
+			var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr[data-kz-search]'));
+			function applyFilter() {ldelim}
+				var raw = String(inp.value || '').trim().toLowerCase();
+				var rawNoHash = raw.replace(/^#+/, '');
+				var visible = 0;
+				rows.forEach(function (tr) {ldelim}
+					var hay = String(tr.getAttribute('data-kz-search') || '').toLowerCase();
+					var show = !raw || hay.indexOf(raw) !== -1 || (rawNoHash !== '' && hay.indexOf(rawNoHash) !== -1);
+					tr.style.display = show ? '' : 'none';
+					if (show) visible++;
+				{rdelim});
+				if (emptyRow) {ldelim}
+					emptyRow.style.display = (rows.length > 0 && visible === 0) ? '' : 'none';
+				{rdelim}
+				if (countEl) {ldelim}
+					countEl.textContent = raw ? (visible + ' / ' + rows.length + ' tampil') : '';
+				{rdelim}
+			{rdelim}
+
+			inp.addEventListener('input', applyFilter);
+			inp.addEventListener('search', applyFilter);
+		{rdelim})();
+	</script>
 {/block}

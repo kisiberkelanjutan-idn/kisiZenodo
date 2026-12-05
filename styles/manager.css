@@ -150,11 +150,61 @@
 	border: 1px solid #fcd34d;
 }
 
+.kz-toolbar-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 12px;
+	margin-bottom: 14px;
+}
+
 .kz-tabs {
 	display: flex;
 	gap: 8px;
-	margin-bottom: 14px;
+	margin-bottom: 0;
 	flex-wrap: wrap;
+}
+
+.kz-search-form {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+
+.kz-search-input-wrap {
+	position: relative;
+	display: flex;
+	align-items: center;
+}
+
+.kz-search-input {
+	width: 280px;
+	max-width: 72vw;
+	padding: 7px 11px;
+	border: 1px solid #cbd5e1;
+	border-radius: 7px;
+	font-size: 13px;
+	background: #ffffff;
+	color: var(--kz-text);
+}
+
+.kz-search-input:focus {
+	outline: none;
+	border-color: var(--kz-primary);
+	box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12);
+}
+
+.kz-search-btn {
+	width: auto !important;
+	padding: 7px 14px !important;
+}
+
+.kz-search-count {
+	font-size: 12px;
+	color: var(--kz-muted);
+	font-weight: 600;
 }
 
 .kz-tab {
