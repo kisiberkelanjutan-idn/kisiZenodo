@@ -42,6 +42,7 @@ class KisiZenodoHandler extends Handler
             'preReserve',
             'preReserveJson',
             'publishDoi',
+            'publishDoiJson',
             'syncMetadata',
         ]);
     }
@@ -57,7 +58,7 @@ class KisiZenodoHandler extends Handler
         $this->addPolicy(new RoleBasedHandlerOperationPolicy(
             $request,
             $allowedRoles,
-            ['index', 'testConnection', 'preReserve', 'preReserveJson', 'publishDoi', 'syncMetadata']
+            ['index', 'testConnection', 'preReserve', 'preReserveJson', 'publishDoi', 'publishDoiJson', 'syncMetadata']
         ));
 
         return parent::authorize($request, $args, $roleAssignments);
@@ -490,6 +491,98 @@ class KisiZenodoHandler extends Handler
         }
 
         $this->redirectToIndex($request);
+    }
+
+    /**
+     * AJAX (JSON) shortcut used by KisiTypesetter Studio to publish the PDF Galley & register a permanent
+     * Zenodo DOI immediately after Save to Galley OJS (or auto-sync metadata when already published).
+     * POST fields: submissionId, csrfToken.
+     */
+    public function publishDoiJson($args, $request): void
+    {
+        header('Content-Type: application/json; charset=UTF-8');
+        header('Cache-Control: no-store');
+        $jsonFlags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
+
+        $context = $request->getContext();
+        if (!$context || !$request->isPost()) {
+            http_response_code(405);
+            echo json_encode(['ok' => false, 'error' => 'Metode tidak diizinkan: gunakan POST pada konteks jurnal.'], $jsonFlags);
+            return;
+        }
+
+        if ($request->checkCSRF() === false) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => 'Token keamanan (CSRF) tidak valid. Muat ulang halaman Studio lalu coba lagi.'], $jsonFlags);
+            return;
+        }
+
+        $submissionId = (int) $request->getUserVar('submissionId');
+
+        try {
+            $submission = ($submissionId > 0) ? Repo::submission()->get($submissionId) : null;
+            if (!$submission || (int) $submission->getData('contextId') !== (int) $context->getId()) {
+                throw new \RuntimeException("Submission #{$submissionId} tidak ditemukan pada jurnal ini.");
+            }
+
+            $publication = $submission->getCurrentPublication();
+            if (!$publication) {
+                throw new \RuntimeException("Submission #{$submissionId} tidak memiliki Current Publication.");
+            }
+
+            $contextId = (int) $context->getId();
+            $settings = $this->plugin->getEffectiveSettings($contextId);
+            $env = (string) ($settings['environment'] ?? '');
+            $client = new ZenodoApiClient($env, (string) ($settings['token'] ?? ''));
+            $service = new ZenodoDepositService($this->plugin);
+
+            $existing = $service->getDepositRecord($contextId, $submissionId, $env);
+            $alreadyPublished = $existing
+                && (string) ($existing->status ?? '') === 'published'
+                && trim((string) ($existing->zenodo_record_id ?? '')) !== '';
+
+            if ($alreadyPublished) {
+                $result = $service->syncPublishedMetadata($submission, $publication, $context);
+                $recordId = (string) ($result['recordId'] ?? '');
+                $doi = (string) ($result['doi'] ?? '');
+                echo json_encode([
+                    'ok' => true,
+                    'action' => 'synced_metadata',
+                    'doi' => $doi,
+                    'doiUrl' => $doi !== '' ? ('https://doi.org/' . $doi) : '',
+                    'recordId' => $recordId,
+                    'zenodoUrl' => $recordId !== '' ? $client->getRecordHtmlUrl($recordId, false) : '',
+                    'status' => 'published',
+                    'reused' => true,
+                    'environment' => $env,
+                    'message' => "Artikel #{$submissionId} sudah Published di Zenodo — metadata disinkronkan ulang (DOI permanen {$doi}, Record #{$recordId}).",
+                ], $jsonFlags);
+                return;
+            }
+
+            $result = $service->finalizeAndPublish($submission, $publication, $context);
+            $recordId = (string) ($result['recordId'] ?? '');
+            $doi = (string) ($result['doi'] ?? '');
+
+            echo json_encode([
+                'ok' => true,
+                'action' => 'published',
+                'doi' => $doi,
+                'doiUrl' => $doi !== '' ? ('https://doi.org/' . $doi) : '',
+                'recordId' => $recordId,
+                'zenodoUrl' => $recordId !== '' ? $client->getRecordHtmlUrl($recordId, false) : '',
+                'status' => (string) ($result['status'] ?? 'published'),
+                'reused' => !empty($result['reused']),
+                'uploadedFile' => (string) ($result['uploadedFile'] ?? ''),
+                'environment' => $env,
+                'message' => "DOI permanen {$doi} berhasil diregister & dipublikasikan ke Zenodo (Record #{$recordId}) serta berstatus Registered di OJS.",
+            ], $jsonFlags);
+        } catch (\Throwable $e) {
+            echo json_encode([
+                'ok' => false,
+                'error' => "Gagal Register DOI Permanen pada Submission #{$submissionId}: " . $e->getMessage(),
+            ], $jsonFlags);
+        }
     }
 
     public function syncMetadata($args, $request): void
